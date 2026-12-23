@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <title>__TITLE__ — 3D Viewport</title>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0 select-none">
+  <div class="w-full py-1.5 space-y-2 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex items-center gap-1 flex-wrap">
+        <button data-view="iso" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Iso</button>
+        <button data-view="side" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Side</button>
+        <button data-view="front" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Front</button>
+        <button data-view="rear" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Rear</button>
+        <button data-view="top" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Top</button>
+        <button data-view="bottom" class="view-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Bottom</button>
+      </div>
+      <div class="flex items-center gap-1 flex-wrap">
+        <button id="btnSpin" class="toggle-btn hidden px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Spin</button>
+        <button id="btnSmooth" class="toggle-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Smooth</button>
+        <button id="btnSection" class="toggle-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Cutaway</button>
+        <button id="btnOverhang" class="toggle-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer transition-colors">Overhang</button>
+      </div>
+    </div>
+
+    <div class="relative w-full overflow-hidden rounded-lg border border-[var(--card-border)]" style="height: 400px;">
+      <canvas id="glcanvas" class="w-full h-full block touch-none cursor-grab active:cursor-grabbing"></canvas>
+      <div id="loading" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--muted-foreground)] bg-[var(--card)]">
+        Decoding 3D mesh…
+      </div>
+      <div class="pointer-events-none absolute bottom-2 left-2.5 text-[11px] text-[var(--muted-foreground)] opacity-85">
+        Drag to orbit · Scroll to zoom · Right-drag / Shift-drag to pan · Double-click to reset
+      </div>
+      <div id="stats" class="pointer-events-none absolute top-2 right-2.5 font-mono tabular-nums text-[11px] text-[var(--muted-foreground)] opacity-80"></div>
+    </div>
+  </div>
+
+  <script>
+    const VIEWER_META = __META_JSON__;
+    const MESH_B64 = "__MESH_B64__";
+
+    const canvas = document.getElementById("glcanvas");
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: false });
+    const loadingEl = document.getElementById("loading");
+    const statsEl = document.getElementById("stats");
+    const btnSpin = document.getElementById("btnSpin");
+    const btnSmooth = document.getElementById("btnSmooth");
+    const btnSection = document.getElementById("btnSection");
+    const btnOverhang = document.getElementById("btnOverhang");
+
+    if (!gl) {
+      loadingEl.textContent = "WebGL is not available in this browser.";
+      throw new Error("WebGL unavailable");
+    }
+
+    function perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad * 0.5);
+      const nf = 1 / (near - far);
+      return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+    }
+    function normalize(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; }
+    function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+    function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+    function lookAt(eye, target, up) {
+      const z = normalize([eye[0]-target[0], eye[1]-target[1], eye[2]-target[2]]);
+      const x = normalize(cross(up, z));
+      const y = cross(z, x);
+      return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+    }
+    function identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+    function rotZAbout(cx, cy, ang) {
+      const c = Math.cos(ang), s = Math.sin(ang);
+      return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, cx-c*cx+s*cy,cy-s*cx-c*cy,0,1]);
+    }
+
+    const VS = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNorm;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNorm = normalize(mat3(uModel) * aNorm);
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+    const FS = `
+      precision mediump float;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNorm;
+      uniform vec3 uEye;
+      uniform vec3 uColor;
+      uniform float uSection;
+      uniform float uCutX;
+      uniform float uOverhang;
+      uniform float uOverhangDot;
+      void main() {
+        if (uSection > 0.5 && vWorldPos.x > uCutX) discard;
+        vec3 N = normalize(vWorldNorm);
+        vec3 V = normalize(uEye - vWorldPos);
+        if (dot(N, V) < 0.0) N = -N;
+        vec3 base = uColor;
+        if (uOverhang > 0.5) {
+          if (N.z < uOverhangDot) {
+            float t = clamp((-N.z + uOverhangDot) / (1.0 + uOverhangDot), 0.0, 1.0);
+            base = mix(vec3(0.96, 0.45, 0.08), vec3(0.92, 0.14, 0.14), t);
+          } else if (N.z < -0.25) {
+            base = vec3(0.92, 0.78, 0.18);
+          } else {
+            base = vec3(0.28, 0.70, 0.45);
+          }
+        }
+        vec3 L1 = normalize(vec3(0.55, 0.45, 0.72));
+        vec3 L2 = normalize(vec3(-0.65, -0.30, 0.25));
+        vec3 L3 = normalize(vec3(0.0, -0.80, -0.55));
+        float d1 = max(dot(N, L1), 0.0);
+        float d2 = max(dot(N, L2), 0.0) * 0.40;
+        float d3 = max(dot(N, L3), 0.0) * 0.30;
+        vec3 H1 = normalize(L1 + V);
+        float spec = pow(max(dot(N, H1), 0.0), 42.0) * 0.30;
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5) * 0.16;
+        vec3 amb = mix(vec3(0.22, 0.24, 0.28), vec3(0.38, 0.40, 0.44), N.z * 0.5 + 0.5);
+        vec3 col = base * (amb + d1 * 0.76 + d2 + d3) + vec3(spec + rim * 0.8);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    const locs = {
+      aPos: gl.getAttribLocation(prog, "aPos"),
+      aNorm: gl.getAttribLocation(prog, "aNorm"),
+      uProj: gl.getUniformLocation(prog, "uProj"),
+      uView: gl.getUniformLocation(prog, "uView"),
+      uModel: gl.getUniformLocation(prog, "uModel"),
+      uEye: gl.getUniformLocation(prog, "uEye"),
+      uColor: gl.getUniformLocation(prog, "uColor"),
+      uSection: gl.getUniformLocation(prog, "uSection"),
+      uCutX: gl.getUniformLocation(prog, "uCutX"),
+      uOverhang: gl.getUniformLocation(prog, "uOverhang"),
+      uOverhangDot: gl.getUniformLocation(prog, "uOverhangDot"),
+    };
+
+    function hexToRgb(h) {
+      const s = h.replace("#", "");
+      return [parseInt(s.slice(0,2),16)/255, parseInt(s.slice(2,4),16)/255, parseInt(s.slice(4,6),16)/255];
+    }
+
+    // Build flat & crease-angle smooth vertex normal buffers from indexed mesh
+    function buildBuffers(pos, faces, creaseDeg) {
+      const nf = faces.length / 3;
+      const nv = pos.length / 3;
+      const fNorms = new Float32Array(nf * 3);
+      const triPos = new Float32Array(nf * 9);
+      const flatNorm = new Float32Array(nf * 9);
+      const smoothNorm = new Float32Array(nf * 9);
+
+      // Incidence list per vertex (flat array using counts/offsets)
+      const counts = new Uint32Array(nv);
+      for (let i = 0; i < faces.length; i++) counts[faces[i]]++;
+      const offsets = new Uint32Array(nv + 1);
+      for (let i = 0; i < nv; i++) offsets[i + 1] = offsets[i] + counts[i];
+      const cursor = offsets.slice(0, nv);
+      const adj = new Uint32Array(faces.length);
+
+      for (let t = 0; t < nf; t++) {
+        const i0 = faces[t*3], i1 = faces[t*3+1], i2 = faces[t*3+2];
+        adj[cursor[i0]++] = t;
+        adj[cursor[i1]++] = t;
+        adj[cursor[i2]++] = t;
+        const ax = pos[i0*3], ay = pos[i0*3+1], az = pos[i0*3+2];
+        const bx = pos[i1*3], by = pos[i1*3+1], bz = pos[i1*3+2];
+        const cx = pos[i2*3], cy = pos[i2*3+1], cz = pos[i2*3+2];
+        const o = t * 9;
+        triPos[o]=ax; triPos[o+1]=ay; triPos[o+2]=az;
+        triPos[o+3]=bx; triPos[o+4]=by; triPos[o+5]=bz;
+        triPos[o+6]=cx; triPos[o+7]=cy; triPos[o+8]=cz;
+        const ux = bx-ax, uy = by-ay, uz = bz-az;
+        const vx = cx-ax, vy = cy-ay, vz = cz-az;
+        const nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        fNorms[t*3]=nx/l; fNorms[t*3+1]=ny/l; fNorms[t*3+2]=nz/l;
+        for (let k = 0; k < 3; k++) {
+          flatNorm[o+k*3]=fNorms[t*3]; flatNorm[o+k*3+1]=fNorms[t*3+1]; flatNorm[o+k*3+2]=fNorms[t*3+2];
+        }
+      }
+
+      const cosCrease = Math.cos(creaseDeg * Math.PI / 180);
+      for (let t = 0; t < nf; t++) {
+        const fnx = fNorms[t*3], fny = fNorms[t*3+1], fnz = fNorms[t*3+2];
+        for (let k = 0; k < 3; k++) {
+          const vi = faces[t*3+k];
+          let sx = 0, sy = 0, sz = 0;
+          const a0 = offsets[vi], a1 = offsets[vi + 1];
+          for (let j = a0; j < a1; j++) {
+            const nt = adj[j];
+            const nmx = fNorms[nt*3], nmy = fNorms[nt*3+1], nmz = fNorms[nt*3+2];
+            if (fnx*nmx + fny*nmy + fnz*nmz >= cosCrease) {
+              sx += nmx; sy += nmy; sz += nmz;
+            }
+          }
+          const sl = Math.hypot(sx, sy, sz) || 1;
+          const o = t * 9 + k * 3;
+          smoothNorm[o]=sx/sl; smoothNorm[o+1]=sy/sl; smoothNorm[o+2]=sz/sl;
+        }
+      }
+
+      const mkBuf = (data) => {
+        const b = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, b);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        return b;
+      };
+      return { pb: mkBuf(triPos), fnb: mkBuf(flatNorm), snb: mkBuf(smoothNorm), count: nf * 3, tris: nf };
+    }
+
+    async function decodeMesh() {
+      const bin = atob(MESH_B64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const ds = new DecompressionStream("gzip");
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const ab = await new Response(ds.readable).arrayBuffer();
+      const dv = new DataView(ab);
+      let off = 0;
+      const bodyCount = dv.getUint32(off, true); off += 4;
+      const parts = [];
+      let totalTris = 0;
+      for (let b = 0; b < bodyCount; b++) {
+        const nv = dv.getUint32(off, true); off += 4;
+        const nf = dv.getUint32(off, true); off += 4;
+        const meta = VIEWER_META.bodies[b];
+        const bmin = meta.bmin, bscale = meta.bscale;
+        const qLen = nv * 6;
+        const q = new Uint16Array(ab.slice(off, off + qLen)); off += qLen;
+        // Pad to 4-byte boundary before Int32 delta index array
+        if (off % 4 !== 0) off += 4 - (off % 4);
+        const fLen = nf * 12;
+        const df = new Int32Array(ab.slice(off, off + fLen)); off += fLen;
+
+        const pos = new Float32Array(nv * 3);
+        for (let i = 0; i < nv; i++) {
+          pos[i*3]   = bmin[0] + q[i*3]   * bscale[0];
+          pos[i*3+1] = bmin[1] + q[i*3+1] * bscale[1];
+          pos[i*3+2] = bmin[2] + q[i*3+2] * bscale[2];
+        }
+        const faces = new Uint32Array(nf * 3);
+        let acc = 0;
+        for (let i = 0; i < df.length; i++) { acc += df[i]; faces[i] = acc; }
+
+        const bufs = buildBuffers(pos, faces, VIEWER_META.creaseDeg);
+        parts.push({ ...bufs, color: hexToRgb(meta.color) });
+        totalTris += nf;
+      }
+      return { parts, tris: totalTris };
+    }
+
+    const c = VIEWER_META.center;
+    const rad = VIEWER_META.radius;
+    const baseDist = rad * 2.55;
+    let target = c.slice();
+    let yaw = 0.72, pitch = 0.32, dist = baseDist;
+    let smoothOn = true, spinOn = false, sectionOn = false, overhangOn = false;
+    let propAngle = 0, meshes = null, rafPending = false;
+    const overhangDot = -Math.cos(VIEWER_META.overhangAngle * Math.PI / 180);
+
+    const PRESETS = {
+      iso:    { yaw: 0.72,   pitch: 0.32,  dist: baseDist },
+      side:   { yaw: 0.0,    pitch: 0.0,   dist: baseDist * 0.92 },
+      front:  { yaw: 0.75,   pitch: 1.48,  dist: baseDist * 0.95 },
+      rear:   { yaw: 3.1416, pitch: 0.35,  dist: baseDist * 0.85 },
+      top:    { yaw: 1.5708, pitch: 0.05,  dist: baseDist * 0.95 },
+      bottom: { yaw: 0.25,   pitch: -1.42, dist: baseDist * 0.95 },
+    };
+
+    function applyPreset(name) {
+      const p = PRESETS[name] || PRESETS.iso;
+      target = c.slice(); yaw = p.yaw; pitch = p.pitch; dist = p.dist;
+      requestRender();
+    }
+    function setToggleStyle(el, on) {
+      el.classList.toggle("bg-[var(--primary)]", on);
+      el.classList.toggle("text-[var(--primary-foreground)]", on);
+      el.classList.toggle("border-[var(--primary)]", on);
+    }
+
+    if (VIEWER_META.spinAxis) btnSpin.classList.remove("hidden");
+    setToggleStyle(btnSmooth, smoothOn);
+
+    document.querySelectorAll(".view-btn").forEach(btn => btn.addEventListener("click", () => applyPreset(btn.dataset.view)));
+    btnSpin.addEventListener("click", () => { spinOn = !spinOn; setToggleStyle(btnSpin, spinOn); requestRender(); });
+    btnSmooth.addEventListener("click", () => { smoothOn = !smoothOn; setToggleStyle(btnSmooth, smoothOn); requestRender(); });
+    btnSection.addEventListener("click", () => { sectionOn = !sectionOn; setToggleStyle(btnSection, sectionOn); requestRender(); });
+    btnOverhang.addEventListener("click", () => { overhangOn = !overhangOn; setToggleStyle(btnOverhang, overhangOn); requestRender(); });
+
+    let dragMode = null, lastX = 0, lastY = 0;
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("pointerdown", e => {
+      canvas.setPointerCapture(e.pointerId);
+      dragMode = (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!dragMode) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      if (dragMode === "orbit") {
+        yaw -= dx * 0.0085;
+        pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * 0.0085));
+      } else {
+        const scale = dist * 0.0014;
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        const fwd = normalize([-cp*Math.cos(yaw), -cp*Math.sin(yaw), -sp]);
+        const right = normalize(cross(fwd, [0, 0, 1]));
+        const up = cross(right, fwd);
+        target[0] += (-right[0]*dx + up[0]*dy) * scale;
+        target[1] += (-right[1]*dx + up[1]*dy) * scale;
+        target[2] += (-right[2]*dx + up[2]*dy) * scale;
+      }
+      requestRender();
+    });
+    canvas.addEventListener("pointerup", () => { dragMode = null; });
+    canvas.addEventListener("pointercancel", () => { dragMode = null; });
+    canvas.addEventListener("dblclick", () => applyPreset("iso"));
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      dist = Math.max(rad * 0.35, Math.min(rad * 8.0, dist * Math.exp(e.deltaY * 0.0012)));
+      requestRender();
+    }, { passive: false });
+
+    function requestRender() {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(render);
+    }
+
+    function render() {
+      rafPending = false;
+      if (!meshes) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+
+      const proj = perspective(38 * Math.PI / 180, w / h, Math.max(0.2, rad * 0.02), rad * 20.0);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const eye = [target[0] + dist*cp*Math.cos(yaw), target[1] + dist*cp*Math.sin(yaw), target[2] + dist*sp];
+      const view = lookAt(eye, target, [0, 0, 1]);
+
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+
+      gl.useProgram(prog);
+      gl.uniformMatrix4fv(locs.uProj, false, proj);
+      gl.uniformMatrix4fv(locs.uView, false, view);
+      gl.uniform3fv(locs.uEye, eye);
+      gl.uniform1f(locs.uSection, sectionOn ? 1.0 : 0.0);
+      gl.uniform1f(locs.uCutX, c[0]);
+      gl.uniform1f(locs.uOverhang, overhangOn ? 1.0 : 0.0);
+      gl.uniform1f(locs.uOverhangDot, overhangDot);
+
+      meshes.parts.forEach((part, idx) => {
+        const model = (idx === 1 && VIEWER_META.spinAxis)
+          ? rotZAbout(VIEWER_META.spinAxis[0], VIEWER_META.spinAxis[1], propAngle)
+          : identity();
+        gl.uniformMatrix4fv(locs.uModel, false, model);
+        gl.uniform3fv(locs.uColor, part.color);
+        gl.bindBuffer(gl.ARRAY_BUFFER, part.pb);
+        gl.enableVertexAttribArray(locs.aPos);
+        gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, smoothOn ? part.snb : part.fnb);
+        gl.enableVertexAttribArray(locs.aNorm);
+        gl.vertexAttribPointer(locs.aNorm, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, part.count);
+      });
+
+      if (spinOn && VIEWER_META.spinAxis) {
+        propAngle += 0.055;
+        requestRender();
+      }
+    }
+
+    window.addEventListener("resize", requestRender);
+    decodeMesh().then(res => {
+      meshes = res;
+      loadingEl.style.display = "none";
+      const e = VIEWER_META.extents;
+      statsEl.textContent = `${res.tris.toLocaleString()} tris · ${e[0].toFixed(1)}×${e[1].toFixed(1)}×${e[2].toFixed(1)} mm`;
+      applyPreset("iso");
+    }).catch(err => {
+      loadingEl.textContent = "Failed to load mesh: " + err.message;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>

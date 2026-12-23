@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+*.stl
+*.step
+*.stp
+*.3mf
+*.sc
+*.b64
+.DS_Store
