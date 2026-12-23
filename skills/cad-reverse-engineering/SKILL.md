@@ -20,7 +20,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
 3. **Model parametrically with real CAD features.**
    - Declare named parameters for every key envelope dimension, wall thickness, fillet/chamfer radius, and **functional clearance** (`bearing_land_clr`, `shaft_r`, etc.).
    - Follow [references/analytic-primitives.md](references/analytic-primitives.md) for shelling, fillet ordering, hull-concentric bosses/bezels, and unified lofted fairings.
-   - Export both native parametric file (e.g. `.sc`), slicer-ready **`.step`**, and verification **`.stl`**.
+   - Export both native parametric file (e.g. `.sc`), slicer-ready **`.step`**, and verification **`.stl`** — **always with a version suffix** (e.g. `part_v12.sc`, `part_v12.step`, `part_v12.stl`, `part_v12_iso.png`) instead of overwriting unversioned filenames.
 4. **Verify quantitatively.**
    - Run `scripts/vol_diff.py` comparing reference vs rebuilt mesh (overall & regional IoU, missing/extra volume, and optional radial clearance check along any axis).
    - Run `scripts/check_overhangs.py` against the manufacturing build axis and target angle (e.g. `45°` for FDM).
