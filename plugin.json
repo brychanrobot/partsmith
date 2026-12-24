@@ -1,13 +1,13 @@
 {
-  "name": "cad-dfm",
-  "displayName": "CAD & DFM Engineering",
+  "name": "partsmith",
+  "displayName": "Partsmith",
   "version": "0.1.0",
-  "description": "Parametric CAD reverse engineering, Design for Manufacturing (FDM, SLA/SLS, CNC, sheet metal, injection molding), generalized mesh verification tools (volumetric diff, overhang audit, 3MF scale inspection), and high-resolution inline WebGL & direct STEP viewers.",
+  "description": "Parametric mesh-to-B-Rep reconstruction, Design for Manufacturing (FDM, SLA/SLS, CNC, sheet metal, injection molding), generalized mesh verification tools (volumetric diff, per-body overhang & layer-sweep audit, 3MF scale inspection), and high-resolution inline WebGL & direct STEP viewers.",
   "author": {
     "name": "brychanrobot",
     "url": "https://github.com/brychanrobot"
   },
-  "repository": "https://github.com/brychanrobot/cad-dfm",
+  "repository": "https://github.com/brychanrobot/partsmith",
   "suggestedPrompts": [
     "Reverse engineer this 3MF/STL into a smooth parametric CAD model with volumetric diff checks",
     "Audit this STL for FDM overhangs, watertightness, and print-in-place bearing clearance",

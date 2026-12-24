@@ -1,5 +1,5 @@
 ---
-name: cad-viewer
+name: model-viewer
 description: Create interactive 3D viewers for CAD models — either a self-contained high-resolution inline WebGL viewer (auto-fitted uint16 quantization, delta-encoded indices, crease-angle CAD shading, no opaque floor grid) or a live Vite + online-3d-viewer + Portless direct STEP viewer.
 ---
 

@@ -56,3 +56,11 @@ Hard-won CAD kernel lessons for smooth, reliable, error-free parametric models.
 ## 10. Wear-Part Slots & Symmetric Extrusion Checks
 - For slots carrying rubber bands, cables, or cords, replace sharp rectangular cutouts with **stadium/pill slots** (semicircular top/bottom saddles) and wrap both outer entry openings with generous fillets (`fit: "reduce"`). This eliminates sharp chafing edges and narrows flat top bridges.
 - **Verify `symmetric` extrude distance convention:** Some CAD kernels treat `distance` with `direction: "symmetric"` as **total width** (`±d/2`), not half-width (`±d`). An undersized cut leaves a watertight **internal hollow void** instead of a through-hole — always confirm expected body count in `inspect_mesh.py`!
+
+## 11. G2-Continuous Cylinder-to-Tail Transitions
+- **Problem:** Joining a circular arc onto a cylinder with even a modest non-zero tangent angle (e.g. `14°`) creates a visible crease/band that even a large fillet cannot hide.
+- **Solution:** Replace the arc with an open **G2-quintic boat-tail spline** (`dr/dz = 0`, `d²r/dz² = 0` at the cylinder seam), tightly clustering control points near the cylinder join so a natural cubic `fit_point` spline preserves sub-degree tangency and curvature continuity. Offset the inner cavity wall along the exact inward normal (`(-1, dr/dz) / hypot(1, dr/dz)`) to maintain uniform wall thickness.
+
+## 12. Zero-Lip Outer Shroud Join Order
+- **Problem:** Clipping internal spoke/arch cutouts with a straight cylinder inside a curved nozzle/shroud bellmouth leaves a thin residual step ring (`0.03–0.9 mm`) wherever the shroud flares wider than the clip radius, causing flow turbulence.
+- **Solution:** Remove the clip cylinder, cut internal windows cleanly all the way past the diffuser cone, apply rim fillets **first**, and join the revolved outer shroud **last** — keeping the entire curved inner shroud surface pure, unbroken, and lip-free.

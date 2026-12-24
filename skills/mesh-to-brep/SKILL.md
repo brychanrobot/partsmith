@@ -1,5 +1,5 @@
 ---
-name: cad-reverse-engineering
+name: mesh-to-brep
 description: Reverse-engineer low-resolution meshes (3MF, STL, OBJ) into clean, smooth parametric B-Rep CAD models (.step, SolidCraft, OtterCAD, Onshape) with volumetric diffs, clearance audits, overhang checks, and multi-angle verification renders.
 ---
 
@@ -29,7 +29,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
 5. **Inspect visually from multiple angles.**
    - Render directly from the exported **`.step`** (isometric, side, bottom/bed, cutaway/section, top, and tight close-ups of every fillet, boss, and transition).
    - Numeric IoU never catches ugly bat-wing intersections, sharp fillet dead-ends, protruding ears, or mismatched design languages.
-   - Deliver an interactive 3D viewport using the `cad-viewer` skill so the user can orbit underneath and inspect transitions directly.
+   - Deliver an interactive 3D viewport using the `model-viewer` skill so the user can orbit underneath and inspect transitions directly.
 
 ## Reference Files
 - [references/analytic-primitives.md](references/analytic-primitives.md) — Proven B-Rep construction patterns & kernel pitfalls.

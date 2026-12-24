@@ -1,5 +1,5 @@
 ---
-name: dfm-guide
+name: dfm-rules
 description: Design for Manufacturing (DFM) rules, tolerances, clearances, and best practices across FDM 3D printing, SLA/SLS, CNC machining, sheet metal, and injection molding. Use when designing new parts, reviewing geometry, or fixing manufacturability issues.
 ---
 
@@ -20,4 +20,4 @@ Route to the matching process reference before finalizing dimensions, wall thick
 2. **Design clearances parametrically** so tolerances can be dialed in after test prints or first articles without rebuilding features.
 3. **Prefer self-locating, self-supporting geometry** (chamfered bed contacts, consistent wall thicknesses, generous fillets at stress risers).
 4. **Minimize secondary operations** (supports, extra setups, EDM, side actions, post-machining).
-5. **Audit numerically and visually** (use `cad-reverse-engineering/scripts/check_overhangs.py` for additive, section cuts for uniform walls/reliefs, interference checks for assemblies).
+5. **Audit numerically and visually** (use `mesh-to-brep/scripts/check_overhangs.py` for additive, section cuts for uniform walls/reliefs, interference checks for assemblies).
