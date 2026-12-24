@@ -199,6 +199,8 @@ def main():
     ap.add_argument("--support-tol", type=float, default=0.55, help="Max XY distance to prior-layer wall to count as supported (mm)")
     ap.add_argument("--min-island-area", type=float, default=2.0, help="Hide overhang islands smaller than this area (mm^2)")
     ap.add_argument("--max-islands", type=int, default=12, help="Max islands to print per region")
+    ap.add_argument("--layer-sweep", action="store_true", help="Sweep slices along --up to catch unsupported mid-air rims even at >= 45 deg")
+    ap.add_argument("--layer-sweep-step", type=float, default=0.40, help="Z step for --layer-sweep (mm)")
     ap.add_argument("--body", type=int, default=-1, help="Check specific body index (-1 = all bodies)")
     ap.add_argument("--region", action="append", default=[], help="Filter box name:xmin,xmax,ymin,ymax,zmin,zmax")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -240,8 +242,51 @@ def main():
             args.min_island_area, args.max_islands,
         ))
 
+    # Layer-by-layer unsupported rim / mid-air contour check (catches sharp V-rims >= 45 deg too!)
+    proj_all = mesh.vertices @ up_vec
+    z_lo = float(proj_all.min()) + max(args.bed_tol, 0.5)
+    z_hi = float(proj_all.max()) - 0.5
+    u_ax, v_ax = basis_from_up(up_vec)
+    c_mid = mesh.bounds.mean(axis=0)
+    unsupported_layers = []
+    if args.layer_sweep:
+        zs = np.arange(z_lo, z_hi, args.layer_sweep_step)
+        prev_pts = None
+        for zv in zs:
+            pt = c_mid + (float(zv) - float(c_mid @ up_vec)) * up_vec
+            segs = trimesh.intersections.mesh_plane(mesh, plane_normal=up_vec, plane_origin=pt)
+            if segs is None or len(segs) == 0:
+                prev_pts = None
+                continue
+            p0, p1 = segs[:, 0, :], segs[:, 1, :]
+            lens = np.linalg.norm(p1 - p0, axis=1)
+            # Midpoints of segments weighted by length
+            mids = 0.5 * (p0 + p1)
+            if prev_pts is not None and len(mids) > 0:
+                su, sv = mids @ u_ax, mids @ v_ax
+                bu, bv = prev_pts @ u_ax, prev_pts @ v_ax
+                tol2 = (args.support_tol + args.layer_sweep_step * 1.15) ** 2
+                unsup_len = 0.0
+                chunk = 128
+                for i in range(0, len(su), chunk):
+                    du = su[i:i + chunk, None] - bu[None, :]
+                    dv = sv[i:i + chunk, None] - bv[None, :]
+                    ok = (du * du + dv * dv).min(axis=1) <= tol2
+                    unsup_len += float(lens[i:i + chunk][~ok].sum())
+                if unsup_len >= 1.0:
+                    unsupported_layers.append({"z": round(float(zv), 2), "unsupported_mm": round(unsup_len, 2)})
+            # Subsample densely for next layer's support base
+            sub = []
+            for a, b, L in zip(p0, p1, lens):
+                if L > 0.6:
+                    ts = np.linspace(0.0, 1.0, min(6, int(np.ceil(L / 0.5))) + 1)[:, None]
+                    sub.append(a + ts * (b - a))
+                else:
+                    sub.append(np.vstack([a, b]))
+            prev_pts = np.vstack(sub) if sub else None
+
     if args.json:
-        print(json.dumps(results, indent=2))
+        print(json.dumps({"results": results, "unsupported_layers": unsupported_layers}, indent=2))
         return
 
     for r in results:
@@ -262,6 +307,13 @@ def main():
                     f"angle={isl['min_angle_deg']:.1f}..{isl['avg_angle_deg']:.1f} deg "
                     f"center={isl['center']}{sup}"
                 )
+    if args.layer_sweep:
+        print(f"=== Unsupported layer-start sweep (step={args.layer_sweep_step:.2f} mm) ===")
+        if not unsupported_layers:
+            print("  No unsupported contour starts >= 1.0 mm found.")
+        else:
+            for ul in unsupported_layers[:20]:
+                print(f"  [UNSUP_START] z={ul['z']:.2f} mm unsupported_perimeter={ul['unsupported_mm']:.2f} mm")
 
 
 if __name__ == "__main__":
