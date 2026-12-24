@@ -12,11 +12,11 @@ Use this skill whenever the user wants to orbit, inspect overhangs, cut sections
 Best for embedding directly inside Antigravity chat or the side pane (works strictly under sandboxed CSP with zero external WASM/CDN dependencies except optional Tailwind).
 
 **Features built into `assets/viewer_template.html`:**
-- **No opaque floor/build-plate grid** — unobstructed 360° orbit including straight underneath fins, overhangs, and propellers.
+- **No opaque floor/build-plate grid** — unobstructed 360° orbit including straight underneath overhangs, brackets, and moving assemblies.
 - **Auto-fitted per-model `uint16` quantization + vertex welding + delta-encoded index stream + `gzip -9` + base64** — shrinks high-poly meshes dramatically so `100k–250k+` triangles stay compact.
 - **Crease-angle-aware smooth CAD shading** — computes smooth normals across curves/fillets while preserving razor-sharp edges beyond a configurable crease angle (e.g., `32°`).
 - **Safe binary decoding** — always slices `ArrayBuffer` (`ab.slice(off, off + len)`) before constructing `Uint16Array` / `Uint32Array` / `Float32Array` views so odd vertex counts never throw offset alignment errors.
-- **Interactive controls:** Orbit/zoom/pan/double-click reset, view presets (`Iso`, `Side`, `Top`, `Bottom`, `Front`, `Rear`), `Cutaway` (`X=0` toggle), `Overhang` heatmap (`nz < -0.7071`), `Edges`/smooth shading toggle, and optional `Spin` animation for a secondary rotating body (e.g. propeller/rotor).
+- **Interactive controls:** Orbit/zoom/pan/double-click reset, view presets (`Iso`, `Side`, `Top`, `Bottom`, `Front`, `Rear`), `Cutaway` (`X=0` toggle), `Overhang` heatmap (`nz < -0.7071`), `Edges`/smooth shading toggle, and optional `Spin` animation for a secondary rotating body (e.g. rotor/wheel/impeller).
 
 **Usage:**
 ```bash

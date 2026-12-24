@@ -5,7 +5,7 @@ Assumptions: typical `0.4 mm` nozzle, `0.16–0.20 mm` layer height (scale minim
 ## Overhangs & Bridging
 - **Self-supporting limit:** Keep downward-facing slopes **≥ 45° from horizontal** (`|nz| ≤ 0.7071`). Prefer `50°+` for crisp cosmetic surfaces.
 - **90°→45° base-fillet rule:** A concave fillet directly between a vertical wall and a horizontal ledge hits `0°` overhang near the ledge. Instead, add a **concave `45°` chamfer collar first**, then fillet the `135°` seam between the vertical wall and collar—normal sweeps strictly `90° → 45°` with zero horizontal overhang.
-- **Circular horizontal holes/portholes:** Use a teardrop top, chamfered bottom bevel, or hull-concentric `45°` collared bezel to prevent drooping bottom rims.
+- **Circular horizontal holes/bores:** Use a teardrop top, chamfered bottom bevel, or surface-concentric `45°` collared boss to prevent drooping bottom rims.
 - **Bridges:** Straight flat bridges print cleanly up to `~15–25 mm` when anchored on both ends. Avoid unsupported curved arches or cantilevered lips.
 
 ## Clearances & Print-in-Place Mechanisms

@@ -28,7 +28,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
    - Walk through [references/verification-checklist.md](references/verification-checklist.md).
 5. **Inspect visually from multiple angles.**
    - Render directly from the exported **`.step`** (isometric, side, bottom/bed, cutaway/section, top, and tight close-ups of every fillet, boss, and transition).
-   - Numeric IoU never catches ugly bat-wing intersections, sharp fillet dead-ends, protruding ears, or mismatched design languages.
+   - Numeric IoU never catches ugly flank flares, sharp fillet dead-ends, protruding ears, or mismatched design languages.
    - Deliver an interactive 3D viewport using the `model-viewer` skill so the user can orbit underneath and inspect transitions directly.
 
 ## Reference Files
@@ -40,7 +40,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
 
 ## Edge Cases & Pitfalls
 - **Volumetric diff & clearance CLI flags with negative values:** Use `=` syntax (`--clearance-z="-55,-49,-43.5"`, `--region="tail:-74,-60"`) so `argparse` doesn't interpret leading minus signs as flags.
-- **Standard `solid.shell` fails on spline/blended faces:** Shell pure analytic primitives (cylinder + sphere + plane) first, then join lofted/curved stern or nose bulkheads with matching offset inner arcs.
+- **Shell operations fail on spline/blended faces:** Shell pure analytic primitives (cylinder + sphere + plane) first, then join lofted/curved end sections with matching normal-offset inner profiles.
 - **Hidden blade/fin root poke-through:** After joining radial fins or struts onto a curved shroud, run a clean revolved bore-clearance cut matching the inner shroud surface so nothing grazes moving parts.
 - **Fillet/chamfer order creates zero-width faces:** Check `tangent_chain` explicitly and round vertical corners before running a wrapped perimeter fillet.
 - **Small gaps between loft sections and parent solids:** Verify section bounding radii against the actual parent surface equation so lofts neither leave protruding ears nor pinch into the interior cavity.
