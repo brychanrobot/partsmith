@@ -2,11 +2,15 @@
 """Audit mesh overhang angles, connected overhang islands, and unsupported floating starts/bridges.
 
 Works on any STL/3MF/OBJ with any build axis (--up) and minimum safe angle from horizontal (--min-angle).
-Groups bad faces into connected islands (using mesh face adjacency) so flat mid-air rings and shallow
-conical shelves surface immediately as single high-visibility findings instead of single-triangle noise.
-For flat downward islands (avg angle < 15 deg), checks whether material exists directly beneath them
-on the previous print layer (--layer-step mm below) to distinguish floating mid-air starts from
-anchored bridges.
+When a mesh contains multiple bodies (e.g. print-in-place assemblies), audits each body independently
+so small moving parts are never crowded out by large bodies and neighboring bodies never falsely act
+as previous-layer support.
+
+Groups bad faces into connected islands (using mesh face adjacency) so flat mid-air rings, spline
+overshoots, and shallow conical shelves surface immediately as single high-visibility findings.
+For any island with a flat or near-flat bottom start (avg angle < 20 deg OR min angle < 12 deg),
+checks whether material exists directly beneath its bottom starting band on the previous print layer
+(--layer-step mm below) to classify FLOATING mid-air starts, BRIDGES, and SUPPORTED ledges.
 """
 import argparse
 import json
@@ -110,15 +114,18 @@ def find_islands(mesh, bad_mask, cents, norms, areas, up_vec, layer_step, suppor
             "support_pct": None,
             "severity": "OVERHANG",
         }
-        # For nearly flat downward islands, verify whether previous layer supports them
-        if ang_avg < 15.0 and tot_a >= 1.5:
-            # Take up to 200 representative face centroids weighted across the island
-            if len(idxs) > 200:
-                step = max(1, len(idxs) // 200)
-                spts = cents[idxs[::step]]
+        # For islands with flat or near-flat bottom starts (including curved flaps/overshoots whose
+        # sides tilt steeper), verify whether previous layer supports their bottom starting band.
+        if (ang_avg < 20.0 or ang_min < 12.0) and tot_a >= 1.5:
+            z_lo_isl = float(p.min())
+            band_mask = p <= (z_lo_isl + max(layer_step * 1.6, 0.50))
+            band_idxs = idxs[band_mask] if band_mask.any() else idxs
+            if len(band_idxs) > 200:
+                step = max(1, len(band_idxs) // 200)
+                spts = cents[band_idxs[::step]]
             else:
-                spts = cents[idxs]
-            plane_pt = c_mean + (float(p.min()) - layer_step - float(c_mean @ up_vec)) * up_vec
+                spts = cents[band_idxs]
+            plane_pt = c_mean + (z_lo_isl - layer_step - float(c_mean @ up_vec)) * up_vec
             sup = slice_support_fraction(mesh, plane_pt, up_vec, u_ax, v_ax, spts, tol=support_tol)
             info["support_pct"] = round(100.0 * sup, 1)
             if sup < 0.05:
@@ -189,6 +196,93 @@ def analyze(name, mesh, cents, norms, areas, mask, up_vec, max_deg, bed_tol, lay
     return res
 
 
+def cluster_unsupported_segments(mids, lens, cluster_dist=2.5, min_len=1.5):
+    """Group nearby unsupported contour midpoints into localized findings with center & length."""
+    if len(mids) == 0:
+        return []
+    g = nx.Graph()
+    g.add_nodes_from(range(len(mids)))
+    d2_lim = cluster_dist * cluster_dist
+    if len(mids) <= 1200:
+        diff = mids[:, None, :] - mids[None, :, :]
+        d2 = (diff * diff).sum(axis=2)
+        ii, jj = np.where((d2 <= d2_lim) & (np.triu(np.ones_like(d2, dtype=bool), k=1)))
+        for i, j in zip(ii.tolist(), jj.tolist()):
+            g.add_edge(i, j)
+    else:
+        # Simple chunked fallback for huge slices
+        for i in range(0, len(mids), 128):
+            diff = mids[i:i + 128, None, :] - mids[None, :, :]
+            d2 = (diff * diff).sum(axis=2)
+            ii, jj = np.where(d2 <= d2_lim)
+            for a, b in zip(ii.tolist(), jj.tolist()):
+                ga = i + a
+                if ga < b:
+                    g.add_edge(ga, b)
+    clusters = []
+    for comp in nx.connected_components(g):
+        idxs = np.array(list(comp), dtype=np.int64)
+        tot_l = float(lens[idxs].sum())
+        if tot_l < min_len:
+            continue
+        ctr = np.average(mids[idxs], axis=0, weights=lens[idxs])
+        clusters.append({
+            "length_mm": round(tot_l, 2),
+            "center": [round(float(v), 2) for v in ctr],
+        })
+    clusters.sort(key=lambda d: -d["length_mm"])
+    return clusters
+
+
+def sweep_body_layers(body_name, mesh, up_vec, u_ax, v_ax, bed_tol, support_tol, step_mm, min_unsup_len=1.5):
+    """Sweep slices along --up for a single body to catch unsupported mid-air contour starts."""
+    proj_all = mesh.vertices @ up_vec
+    z_lo = float(proj_all.min()) + max(bed_tol, 0.5)
+    z_hi = float(proj_all.max()) - 0.5
+    c_mid = mesh.bounds.mean(axis=0)
+    findings = []
+    zs = np.arange(z_lo, z_hi, step_mm)
+    prev_pts = None
+    tol2 = (support_tol + step_mm * 1.15) ** 2
+    for zv in zs:
+        pt = c_mid + (float(zv) - float(c_mid @ up_vec)) * up_vec
+        segs = trimesh.intersections.mesh_plane(mesh, plane_normal=up_vec, plane_origin=pt)
+        if segs is None or len(segs) == 0:
+            prev_pts = None
+            continue
+        p0, p1 = segs[:, 0, :], segs[:, 1, :]
+        lens = np.linalg.norm(p1 - p0, axis=1)
+        mids = 0.5 * (p0 + p1)
+        if prev_pts is not None and len(mids) > 0:
+            su, sv = mids @ u_ax, mids @ v_ax
+            bu, bv = prev_pts @ u_ax, prev_pts @ v_ax
+            ok_all = np.zeros(len(su), dtype=bool)
+            chunk = 128
+            for i in range(0, len(su), chunk):
+                du = su[i:i + chunk, None] - bu[None, :]
+                dv = sv[i:i + chunk, None] - bv[None, :]
+                ok_all[i:i + chunk] = (du * du + dv * dv).min(axis=1) <= tol2
+            bad_mask = ~ok_all
+            if bad_mask.any():
+                clusters = cluster_unsupported_segments(mids[bad_mask], lens[bad_mask], min_len=min_unsup_len)
+                for cl in clusters:
+                    findings.append({
+                        "body": body_name,
+                        "z": round(float(zv), 2),
+                        "unsupported_mm": cl["length_mm"],
+                        "center": cl["center"],
+                    })
+        sub = []
+        for a, b, L in zip(p0, p1, lens):
+            if L > 0.6:
+                ts = np.linspace(0.0, 1.0, min(6, int(np.ceil(L / 0.5))) + 1)[:, None]
+                sub.append(a + ts * (b - a))
+            else:
+                sub.append(np.vstack([a, b]))
+        prev_pts = np.vstack(sub) if sub else None
+    return findings
+
+
 def main():
     ap = argparse.ArgumentParser(description="Check overhang angles, islands, and floating mid-air starts.")
     ap.add_argument("path", help="Path to mesh file")
@@ -199,9 +293,10 @@ def main():
     ap.add_argument("--support-tol", type=float, default=0.55, help="Max XY distance to prior-layer wall to count as supported (mm)")
     ap.add_argument("--min-island-area", type=float, default=2.0, help="Hide overhang islands smaller than this area (mm^2)")
     ap.add_argument("--max-islands", type=int, default=12, help="Max islands to print per region")
-    ap.add_argument("--layer-sweep", action="store_true", help="Sweep slices along --up to catch unsupported mid-air rims even at >= 45 deg")
+    ap.add_argument("--layer-sweep", action="store_true", help="Sweep slices per body along --up to catch unsupported mid-air rims even at >= 45 deg")
     ap.add_argument("--layer-sweep-step", type=float, default=0.40, help="Z step for --layer-sweep (mm)")
-    ap.add_argument("--body", type=int, default=-1, help="Check specific body index (-1 = all bodies)")
+    ap.add_argument("--min-unsup-len", type=float, default=1.5, help="Min clustered unsupported perimeter length (mm) for --layer-sweep")
+    ap.add_argument("--body", type=int, default=-1, help="Check specific body index (-1 = audit each body separately)")
     ap.add_argument("--region", action="append", default=[], help="Filter box name:xmin,xmax,ymin,ymax,zmin,zmax")
     ap.add_argument("--json", action="store_true", help="Emit JSON output")
     args = ap.parse_args()
@@ -214,76 +309,49 @@ def main():
     else:
         parts = loaded.split(only_watertight=False)
     parts.sort(key=lambda p: len(p.faces), reverse=True)
-    mesh = parts[args.body] if args.body >= 0 else trimesh.util.concatenate(parts)
-
-    cents = mesh.triangles_center
-    norms = mesh.face_normals
-    areas = mesh.area_faces
     up_vec = AXIS_MAP[args.up]
+    u_ax, v_ax = basis_from_up(up_vec)
+
+    if args.body >= 0:
+        audit_targets = [(f"Body {args.body}", parts[args.body])]
+    elif len(parts) > 1:
+        audit_targets = [(f"Body {i}", p) for i, p in enumerate(parts)]
+    else:
+        audit_targets = [("Whole mesh", parts[0])]
 
     results = []
-    # Always audit Whole mesh first so cropped --region boxes never hide floating starts or flat ledges!
-    whole_mask = np.ones(len(cents), dtype=bool)
-    results.append(analyze(
-        "Whole mesh", mesh, cents, norms, areas, whole_mask, up_vec,
-        args.min_angle, args.bed_tol, args.layer_step, args.support_tol,
-        args.min_island_area, args.max_islands,
-    ))
-    for spec in args.region:
-        name, (x0, x1, y0, y1, z0, z1) = parse_region(spec)
-        mask = (
-            (cents[:, 0] >= x0) & (cents[:, 0] <= x1) &
-            (cents[:, 1] >= y0) & (cents[:, 1] <= y1) &
-            (cents[:, 2] >= z0) & (cents[:, 2] <= z1)
-        )
+    # Always audit each target body independently so small moving parts never hide behind big hulls
+    # and separate print-in-place bodies never falsely count as support for each other!
+    for label, bmesh in audit_targets:
+        bc, bn, ba = bmesh.triangles_center, bmesh.face_normals, bmesh.area_faces
+        whole_mask = np.ones(len(bc), dtype=bool)
         results.append(analyze(
-            name, mesh, cents, norms, areas, mask, up_vec,
+            label, bmesh, bc, bn, ba, whole_mask, up_vec,
             args.min_angle, args.bed_tol, args.layer_step, args.support_tol,
             args.min_island_area, args.max_islands,
         ))
+        for spec in args.region:
+            rname, (x0, x1, y0, y1, z0, z1) = parse_region(spec)
+            mask = (
+                (bc[:, 0] >= x0) & (bc[:, 0] <= x1) &
+                (bc[:, 1] >= y0) & (bc[:, 1] <= y1) &
+                (bc[:, 2] >= z0) & (bc[:, 2] <= z1)
+            )
+            if mask.any():
+                results.append(analyze(
+                    f"{label} :: {rname}", bmesh, bc, bn, ba, mask, up_vec,
+                    args.min_angle, args.bed_tol, args.layer_step, args.support_tol,
+                    args.min_island_area, args.max_islands,
+                ))
 
-    # Layer-by-layer unsupported rim / mid-air contour check (catches sharp V-rims >= 45 deg too!)
-    proj_all = mesh.vertices @ up_vec
-    z_lo = float(proj_all.min()) + max(args.bed_tol, 0.5)
-    z_hi = float(proj_all.max()) - 0.5
-    u_ax, v_ax = basis_from_up(up_vec)
-    c_mid = mesh.bounds.mean(axis=0)
     unsupported_layers = []
     if args.layer_sweep:
-        zs = np.arange(z_lo, z_hi, args.layer_sweep_step)
-        prev_pts = None
-        for zv in zs:
-            pt = c_mid + (float(zv) - float(c_mid @ up_vec)) * up_vec
-            segs = trimesh.intersections.mesh_plane(mesh, plane_normal=up_vec, plane_origin=pt)
-            if segs is None or len(segs) == 0:
-                prev_pts = None
-                continue
-            p0, p1 = segs[:, 0, :], segs[:, 1, :]
-            lens = np.linalg.norm(p1 - p0, axis=1)
-            # Midpoints of segments weighted by length
-            mids = 0.5 * (p0 + p1)
-            if prev_pts is not None and len(mids) > 0:
-                su, sv = mids @ u_ax, mids @ v_ax
-                bu, bv = prev_pts @ u_ax, prev_pts @ v_ax
-                tol2 = (args.support_tol + args.layer_sweep_step * 1.15) ** 2
-                unsup_len = 0.0
-                chunk = 128
-                for i in range(0, len(su), chunk):
-                    du = su[i:i + chunk, None] - bu[None, :]
-                    dv = sv[i:i + chunk, None] - bv[None, :]
-                    ok = (du * du + dv * dv).min(axis=1) <= tol2
-                    unsup_len += float(lens[i:i + chunk][~ok].sum())
-                if unsup_len >= 1.0:
-                    unsupported_layers.append({"z": round(float(zv), 2), "unsupported_mm": round(unsup_len, 2)})
-            # Subsample densely for next layer's support base
-            sub = []
-            for a, b, L in zip(p0, p1, lens):
-                if L > 0.6:
-                    ts = np.linspace(0.0, 1.0, min(6, int(np.ceil(L / 0.5))) + 1)[:, None]
-                    sub.append(a + ts * (b - a))
-                else:
-                    sub.append(np.vstack([a, b]))
-            prev_pts = np.vstack(sub) if sub else None
+        for label, bmesh in audit_targets:
+            unsupported_layers.extend(sweep_body_layers(
+                label, bmesh, up_vec, u_ax, v_ax,
+                bed_tol=args.bed_tol, support_tol=args.support_tol,
+                step_mm=args.layer_sweep_step, min_unsup_len=args.min_unsup_len,
+            ))
 
     if args.json:
         print(json.dumps({"results": results, "unsupported_layers": unsupported_layers}, indent=2))
@@ -308,12 +376,21 @@ def main():
                     f"center={isl['center']}{sup}"
                 )
     if args.layer_sweep:
-        print(f"=== Unsupported layer-start sweep (step={args.layer_sweep_step:.2f} mm) ===")
+        print(f"=== Unsupported layer-start sweep (step={args.layer_sweep_step:.2f} mm, per-body) ===")
         if not unsupported_layers:
-            print("  No unsupported contour starts >= 1.0 mm found.")
+            print(f"  No unsupported contour starts >= {args.min_unsup_len:.1f} mm found.")
         else:
-            for ul in unsupported_layers[:20]:
-                print(f"  [UNSUP_START] z={ul['z']:.2f} mm unsupported_perimeter={ul['unsupported_mm']:.2f} mm")
+            by_body = {}
+            for ul in unsupported_layers:
+                by_body.setdefault(ul["body"], []).append(ul)
+            for bname, items in by_body.items():
+                items_sorted = sorted(items, key=lambda d: -d["unsupported_mm"])[:10]
+                items_sorted.sort(key=lambda d: d["z"])
+                for ul in items_sorted:
+                    print(
+                        f"  [UNSUP_START] {ul['body']} z={ul['z']:.2f} mm "
+                        f"len={ul['unsupported_mm']:.2f} mm center={ul['center']}"
+                    )
 
 
 if __name__ == "__main__":

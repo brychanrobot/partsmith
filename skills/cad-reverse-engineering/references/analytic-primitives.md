@@ -40,3 +40,19 @@ Hard-won CAD kernel lessons for smooth, reliable, error-free parametric models.
 ## 7. Print-in-Place Journal Bearings
 - Avoid full-contact cylindrical sleeves for small clearances—stiction welds layers together.
 - Use a **6-fluted journal bore**: 6 narrow lands (e.g. `±15°` at `0°, 60°, ...`) holding the tight radial clearance (`~0.18–0.22 mm` for FDM), alternating with 6 deeper relief grooves (`+0.5 to +1.0 mm` radial clearance) plus a rear relief pocket to shed stray seam blobs and drain debris.
+
+## 8. Periodic-Spline Overshoot Traps
+- **Problem:** A periodic `fit_point` spline bridging a straight edge between two sharp turns (e.g., the flat bottom of an eyelet profile) **bulges past its control points** — creating hidden overhanging flaps outside downstream trim cuts or uneven bed contact.
+- **Solution:** Use **pure revolved analytic profiles** (lines + true circular arcs) for axisymmetric hubs, collars, domes, and eyelets. Whenever a spline loft *must* sit flush on a datum (such as the print bed `Z_min`), finish with an explicit flat planar trim cut at that datum.
+
+## 9. Continuous Support-Free Diffuser Cones, Arch Windows & Fin Roots
+- **Problem:** Separate radial struts joined onto a curved hub/shroud leave either sharp polygonal crease seams or curved `>= 45°` mid-air rim gaps between spokes that print poorly without supports.
+- **Solution:**
+  1. Revolve a **continuous `>= 45°` diffuser cone** straight from the hub into the solid shroud wall (buried slightly inside the parent hub surface so no tiny step face caps the fillet radius).
+  2. Apply a generous **hourglass root fillet** (`tangent_chain: true`, `fit: "exact"`).
+  3. Cut **smooth-spline arch windows** through the cone later in the timeline and fillet both inner and outer arch rims (`fit: "reduce"`). Keep spokes uniform by spacing arch shoulders evenly.
+- **Fin-to-shroud valleys:** Place a fin's innermost loft station slightly below the shroud's rounded crest rather than tangent to it — this removes pointed V-valleys and prevents tangency-pinch fillet failures.
+
+## 10. Wear-Part Slots & Symmetric Extrusion Checks
+- For slots carrying rubber bands, cables, or cords, replace sharp rectangular cutouts with **stadium/pill slots** (semicircular top/bottom saddles) and wrap both outer entry openings with generous fillets (`fit: "reduce"`). This eliminates sharp chafing edges and narrows flat top bridges.
+- **Verify `symmetric` extrude distance convention:** Some CAD kernels treat `distance` with `direction: "symmetric"` as **total width** (`±d/2`), not half-width (`±d`). An undersized cut leaves a watertight **internal hollow void** instead of a through-hole — always confirm expected body count in `inspect_mesh.py`!

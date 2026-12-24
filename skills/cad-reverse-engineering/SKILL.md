@@ -23,7 +23,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
    - Export both native parametric file (e.g. `.sc`), slicer-ready **`.step`**, and verification **`.stl`** — **always with a version suffix** (e.g. `part_v12.sc`, `part_v12.step`, `part_v12.stl`, `part_v12_iso.png`) instead of overwriting unversioned filenames.
 4. **Verify quantitatively.**
    - Run `scripts/vol_diff.py` comparing reference vs rebuilt mesh (overall & regional IoU, missing/extra volume, and optional radial clearance check along any axis).
-   - Run `scripts/check_overhangs.py` against the manufacturing build axis and target angle (e.g. `45°` for FDM).
+   - Run `scripts/check_overhangs.py --layer-sweep` against the manufacturing build axis and target angle (e.g. `45°` for FDM) — multi-body meshes are audited per body so small moving parts never hide behind large bodies or count neighbors as support.
    - Run the CAD kernel's interference check (`count: 0` overlapping solids, `pairs_below_threshold: 0`).
    - Walk through [references/verification-checklist.md](references/verification-checklist.md).
 5. **Inspect visually from multiple angles.**
@@ -36,7 +36,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
 - [references/verification-checklist.md](references/verification-checklist.md) — Acceptance criteria before shipping a `.step`.
 - `scripts/inspect_mesh.py` — Body splitter, watertightness/volume/bed checker, and `.3mf` build-transform extractor.
 - `scripts/vol_diff.py` — Fast 2D-slice XOR volumetric diff, regional IoU, radial clearance checker, and 4-panel diff image.
-- `scripts/check_overhangs.py` — Overhang analyzer for any build axis, max angle, and region filters.
+- `scripts/check_overhangs.py` — Per-body overhang analyzer with connected island clustering, start-band prior-layer support checks, and clustered `--layer-sweep` contour-start detection for any build axis and angle.
 
 ## Edge Cases & Pitfalls
 - **Volumetric diff & clearance CLI flags with negative values:** Use `=` syntax (`--clearance-z="-55,-49,-43.5"`, `--region="tail:-74,-60"`) so `argparse` doesn't interpret leading minus signs as flags.
