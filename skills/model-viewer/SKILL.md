@@ -28,8 +28,8 @@ uv run --no-project --with numpy --with trimesh --with networkx python3 \
   --crease-deg 32
 ```
 Optional flags:
-- `--spin-axis 0,-6.258` (enables `Spin` button for the 2nd body around `(x, y)` parallel to Z)
-- `--colors "#f2cf1d,#f5dc42,#60a5fa"` (per-body hex colors, sorted largest-to-smallest)
+- `--spin-axis 0,0` (enables `Spin` button for the 2nd body around `(x, y)` parallel to Z)
+- `--colors "#60a5fa,#34d399,#fb923c"` (per-body hex colors, sorted largest-to-smallest)
 - `--overhang-angle 45` (default `45°` from horizontal)
 - `--max-bodies 8`
 

@@ -9,11 +9,11 @@ MIT licensed.
 - **`rules/AGENTS.md`** — Always-on engineering guardrails (source transform checks, analytic CAD modeling, numeric + visual verification, fillet ordering, unobstructed 3D viewers).
 - **`skills/mesh-to-brep/`**
   - End-to-end workflow for turning low-res `.3mf`/`.stl` meshes into clean, smooth parametric B-Rep models (`.step`, `.sc`, etc.).
-  - `references/analytic-primitives.md` — Battle-tested modeling techniques (`solid.shell` on analytic vs spline bodies, concave 45° collar + 90°→45° base fillet, wrapped perimeter fillet ordering, unified lofted fairings/casings).
+  - `references/analytic-primitives.md` — Battle-tested B-Rep modeling techniques (analytic-core shelling, surface-concentric collars, fillet ordering, G2 transitions, spline overshoot prevention, zero-lip boolean ordering, unified lofted fairings).
   - `references/verification-checklist.md` — Quantitative acceptance checks.
   - `scripts/inspect_mesh.py` — Inspects STL/3MF/OBJ/PLY files (splits bodies, prints watertightness, volume, extents, bed coplanarity, and `.3mf` build transforms).
   - `scripts/vol_diff.py` — Fast 2D-slice XOR volumetric diff + regional IoU + optional radial bearing/journal clearance check + 4-panel visual diff PNG.
-  - `scripts/check_overhangs.py` — Overhang auditor for any build axis, max overhang angle, and bounding-box region filters.
+  - `scripts/check_overhangs.py` — Per-body overhang auditor with island clustering, start-band prior-layer support checks, and clustered `--layer-sweep` contour-start detection for any build axis and angle.
 - **`skills/dfm-rules/`**
   - Process selection & design rules for **FDM 3D printing**, **SLA/SLS**, **CNC machining**, **sheet metal**, and **injection molding**.
 - **`skills/model-viewer/`**

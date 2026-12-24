@@ -320,7 +320,7 @@ def main():
         audit_targets = [("Whole mesh", parts[0])]
 
     results = []
-    # Always audit each target body independently so small moving parts never hide behind big hulls
+    # Always audit each target body independently so small moving parts never hide behind larger bodies
     # and separate print-in-place bodies never falsely count as support for each other!
     for label, bmesh in audit_targets:
         bc, bn, ba = bmesh.triangles_center, bmesh.face_normals, bmesh.area_faces

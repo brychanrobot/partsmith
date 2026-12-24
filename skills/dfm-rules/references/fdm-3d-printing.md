@@ -17,7 +17,7 @@ Assumptions: typical `0.4 mm` nozzle, `0.16–0.20 mm` layer height (scale minim
 | Loose / free-spinning | `0.30–0.50 mm` | `0.60–1.00 mm` | Tolerates rough first layers |
 
 - Add **labyrinth/undercut clearance** at rotating shoulders facing the build plate (`Z_min`).
-- Include **internal clearance cuts** after joining fins/struts near rotating tips.
+- Include **internal clearance cuts** after joining ribs, vanes, or mounts near moving clearances.
 
 ## Build-Plate Contact & Edges
 - **Bottom edges (`Z = Z_min`):** Always use a **`0.6–1.5 mm` chamfer** (not a fillet!) on faces resting on the build plate—fillets start horizontally (`0°` overhang) and curl badly on layer 1–3, while chamfers print crisply and suppress elephant's foot.

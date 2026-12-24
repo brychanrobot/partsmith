@@ -19,7 +19,7 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
    - Measure **critical clearances** across multiple axial slices (e.g., bearing land vs shaft radius, relief grooves, labyrinth undercuts).
 3. **Model parametrically with real CAD features.**
    - Declare named parameters for every key envelope dimension, wall thickness, fillet/chamfer radius, and **functional clearance** (`bearing_land_clr`, `shaft_r`, etc.).
-   - Follow [references/analytic-primitives.md](references/analytic-primitives.md) for shelling, fillet ordering, hull-concentric bosses/bezels, and unified lofted fairings.
+   - Follow [references/analytic-primitives.md](references/analytic-primitives.md) for shelling, fillet ordering, surface-concentric bosses/collars, and unified lofted fairings.
    - Export both native parametric file (e.g. `.sc`), slicer-ready **`.step`**, and verification **`.stl`** — **always with a version suffix** (e.g. `part_v12.sc`, `part_v12.step`, `part_v12.stl`, `part_v12_iso.png`) instead of overwriting unversioned filenames.
 4. **Verify quantitatively.**
    - Run `scripts/vol_diff.py` comparing reference vs rebuilt mesh (overall & regional IoU, missing/extra volume, and optional radial clearance check along any axis).
@@ -41,6 +41,6 @@ Use this skill whenever reconstructing a mesh (`.3mf`, `.stl`, `.obj`) as a clea
 ## Edge Cases & Pitfalls
 - **Volumetric diff & clearance CLI flags with negative values:** Use `=` syntax (`--clearance-z="-55,-49,-43.5"`, `--region="tail:-74,-60"`) so `argparse` doesn't interpret leading minus signs as flags.
 - **Shell operations fail on spline/blended faces:** Shell pure analytic primitives (cylinder + sphere + plane) first, then join lofted/curved end sections with matching normal-offset inner profiles.
-- **Hidden blade/fin root poke-through:** After joining radial fins or struts onto a curved shroud, run a clean revolved bore-clearance cut matching the inner shroud surface so nothing grazes moving parts.
+- **Hidden feature poke-through into bores:** After joining radial ribs, vanes, or mounts onto a curved housing wall, run a clean matching bore-clearance cut so nothing encroaches on moving clearances.
 - **Fillet/chamfer order creates zero-width faces:** Check `tangent_chain` explicitly and round vertical corners before running a wrapped perimeter fillet.
 - **Small gaps between loft sections and parent solids:** Verify section bounding radii against the actual parent surface equation so lofts neither leave protruding ears nor pinch into the interior cavity.

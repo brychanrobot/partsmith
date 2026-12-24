@@ -15,7 +15,7 @@ import trimesh
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_TEMPLATE = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "assets", "viewer_template.html"))
-DEFAULT_COLORS = ["#f2cf1d", "#f5dc42", "#60a5fa", "#a78bfa", "#34d399", "#fb923c", "#f472b6", "#94a3b8"]
+DEFAULT_COLORS = ["#60a5fa", "#34d399", "#fb923c", "#a78bfa", "#f472b6", "#facc15", "#38bdf8", "#94a3b8"]
 
 
 def load_parts(path, min_faces=10, max_bodies=8):

@@ -279,7 +279,7 @@
     let target = c.slice();
     let yaw = 0.72, pitch = 0.32, dist = baseDist;
     let smoothOn = true, spinOn = false, sectionOn = false, overhangOn = false;
-    let propAngle = 0, meshes = null, rafPending = false;
+    let spinAngle = 0, meshes = null, rafPending = false;
     const overhangDot = -Math.cos(VIEWER_META.overhangAngle * Math.PI / 180);
 
     const PRESETS = {
@@ -382,7 +382,7 @@
 
       meshes.parts.forEach((part, idx) => {
         const model = (idx === 1 && VIEWER_META.spinAxis)
-          ? rotZAbout(VIEWER_META.spinAxis[0], VIEWER_META.spinAxis[1], propAngle)
+          ? rotZAbout(VIEWER_META.spinAxis[0], VIEWER_META.spinAxis[1], spinAngle)
           : identity();
         gl.uniformMatrix4fv(locs.uModel, false, model);
         gl.uniform3fv(locs.uColor, part.color);
@@ -396,7 +396,7 @@
       });
 
       if (spinOn && VIEWER_META.spinAxis) {
-        propAngle += 0.055;
+        spinAngle += 0.055;
         requestRender();
       }
     }

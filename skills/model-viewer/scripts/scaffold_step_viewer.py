@@ -11,7 +11,7 @@ def main():
     ap.add_argument("--step", required=True, help="Path to .step/.stp file")
     ap.add_argument("--out-dir", required=True, help="Directory to create viewer app in")
     ap.add_argument("--name", default="cad-step-viewer", help="Single-level Portless hostname prefix")
-    ap.add_argument("--color", default="#f2cf1d", help="Default hex color for STEP bodies")
+    ap.add_argument("--color", default="#60a5fa", help="Default hex color for STEP bodies")
     args = ap.parse_args()
 
     out = os.path.abspath(args.out_dir)
