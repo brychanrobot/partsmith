@@ -14,6 +14,10 @@ MIT licensed.
   - `scripts/inspect_mesh.py` — Inspects STL/3MF/OBJ/PLY files (splits bodies, prints watertightness, volume, extents, bed coplanarity, and `.3mf` build transforms).
   - `scripts/vol_diff.py` — Fast 2D-slice XOR volumetric diff + regional IoU + optional radial bearing/journal clearance check + 4-panel visual diff PNG.
   - `scripts/check_overhangs.py` — Per-body overhang auditor with island clustering, start-band prior-layer support checks, and clustered `--layer-sweep` contour-start detection for any build axis and angle.
+- **`skills/photo-measure/`**
+  - Sub-pixel OpenCV/RANSAC curve & line fitting, periodic feature pitch extraction, and 3D orthographic un-foreshortening from reference photos, film stills, or cutouts.
+  - `references/geometry-math.md` — Circle scale calibration, affine conjugate axes, parallel-plane un-foreshortening, and grazing-angle occlusion math.
+  - `scripts/cv_measure.py` — Reusable CLI (`grid`, `fit-ellipse`, `fit-line`, `pitch`, `project`, `batch`) with nearest-neighbor zoomed verification overlays.
 - **`skills/dfm-rules/`**
   - Process selection & design rules for **FDM 3D printing**, **SLA/SLS**, **CNC machining**, **sheet metal**, and **injection molding**.
 - **`skills/model-viewer/`**

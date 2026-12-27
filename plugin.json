@@ -2,7 +2,7 @@
   "name": "partsmith",
   "displayName": "Partsmith",
   "version": "0.1.0",
-  "description": "Parametric mesh-to-B-Rep reconstruction, Design for Manufacturing (FDM, SLA/SLS, CNC, sheet metal, injection molding), generalized mesh verification tools (volumetric diff, per-body overhang & layer-sweep audit, 3MF scale inspection), and high-resolution inline WebGL & direct STEP viewers.",
+  "description": "Parametric mesh-to-B-Rep reconstruction, CV photo measurement & 3D un-foreshortening from reference images, Design for Manufacturing (FDM, SLA/SLS, CNC, sheet metal, injection molding), generalized mesh verification tools (volumetric diff, per-body overhang & layer-sweep audit, 3MF scale inspection), and high-resolution inline WebGL & direct STEP viewers.",
   "author": {
     "name": "brychanrobot",
     "url": "https://github.com/brychanrobot"
@@ -11,6 +11,7 @@
   "suggestedPrompts": [
     "Reverse engineer this 3MF/STL into a smooth parametric CAD model with volumetric diff checks",
     "Audit this STL for FDM overhangs, watertightness, and print-in-place bearing clearance",
+    "Measure part proportions from these reference photos using sub-pixel CV fitting",
     "Build an interactive high-resolution 3D viewer for this STEP or STL model"
   ]
 }
